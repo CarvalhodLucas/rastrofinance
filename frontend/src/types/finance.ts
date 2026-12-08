@@ -288,3 +288,114 @@ export interface WatchlistResponse {
   lastUpdated: string;
 }
 
+export type EvaluationAssetType = 'STOCK' | 'CRYPTO';
+export type EvaluationDetailLevel = 'COMPLETA' | 'RESUMIDA';
+export type EvaluationAction =
+  | 'COMPRAR'
+  | 'ACUMULAR'
+  | 'MANTER'
+  | 'ESPERAR'
+  | 'SEGURAR'
+  | 'EVITAR'
+  | 'TROCAR';
+export type EvaluationCurrency = 'BRL' | 'USD' | 'EUR';
+export type HorizonTrend = 'ALTA' | 'LATERAL' | 'BAIXA';
+export type TriggerType = 'COMPRA' | 'ALERTA' | 'REAVALIAR';
+
+export interface EvaluationCriterion {
+  nome: string;
+  nota: number;
+  comentario: string;
+}
+
+export interface EvaluationHorizon {
+  periodo: string;
+  nota: number;
+  tendencia: HorizonTrend;
+  tese: string;
+  gatilhos: string[];
+  riscos: string[];
+}
+
+export interface EvaluationHorizons {
+  curto?: EvaluationHorizon;
+  medio?: EvaluationHorizon;
+  longo?: EvaluationHorizon;
+}
+
+export interface EvaluationFaqItem {
+  pergunta: string;
+  resposta: string;
+}
+
+export interface EvaluationKeyDataItem {
+  label: string;
+  valor: string;
+}
+
+export interface EvaluationTrigger {
+  tipo: TriggerType;
+  descricao: string;
+}
+
+export interface EvaluationScenario {
+  nome: string;
+  probabilidade: string;
+  faixa: string;
+  premissas: string;
+}
+
+export interface EvaluationSource {
+  titulo: string;
+  url: string;
+}
+
+export interface EvaluationPosition {
+  quantity: number;
+  average_price: number;
+  current_price: number | null;
+  result_pct: number | null;
+}
+
+export interface AssetEvaluation {
+  id: string;
+  ticker: string;
+  name: string;
+  asset_type: EvaluationAssetType;
+  market: string | null;
+  evaluation_date: string;
+  is_current: boolean;
+  detail_level: EvaluationDetailLevel;
+  overall_score: number;
+  action: EvaluationAction;
+  verdict: string | null;
+  summary: string | null;
+  price_at_evaluation: number | null;
+  price_currency: EvaluationCurrency;
+  criteria: EvaluationCriterion[];
+  horizons: EvaluationHorizons;
+  faq: EvaluationFaqItem[];
+  key_data: EvaluationKeyDataItem[];
+  strengths: string[];
+  weaknesses: string[];
+  risks: string[];
+  entry_plan: string | null;
+  position_size: string | null;
+  triggers: EvaluationTrigger[];
+  scenarios: EvaluationScenario[];
+  sources: EvaluationSource[];
+  report_md: string | null;
+  created_at: string;
+  updated_at: string;
+  position?: EvaluationPosition | null;
+  current_price?: number | null;
+  price_change_pct?: number | null;
+  days_since?: number;
+  needs_review?: boolean;
+}
+
+export interface EvaluationDetail {
+  current: AssetEvaluation | null;
+  history: AssetEvaluation[];
+}
+

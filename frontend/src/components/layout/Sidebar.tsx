@@ -20,6 +20,7 @@ import {
   X,
   LogOut,
   Sparkles,
+  ClipboardCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCurrency } from '@/contexts/CurrencyContext';
@@ -55,6 +56,7 @@ const NAV: NavItem[] = [
   { to: '/investments', key: 'nav.investments', label: 'Investimentos', icon: Coins, end: false, hasSubMenu: true },
   { to: '/planilha', key: 'nav.planilha', label: 'Planilha', icon: Table2, end: false },
   { to: '/insights', key: 'nav.insights', label: 'Insights IA', icon: BrainCircuit, end: false },
+  { to: '/avaliacoes', key: 'nav.avaliacoes', label: 'Avaliações', icon: ClipboardCheck, end: false },
   { to: '/connect', key: 'nav.connect', label: 'Contas', icon: Landmark, end: false },
   { to: '/settings', key: 'nav.settings', label: 'Configurações', icon: SettingsIcon, end: false },
 ];

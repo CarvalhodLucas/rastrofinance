@@ -12,6 +12,8 @@ import { ToastProvider, useToast } from '@/components/ui/Toast';
 import { Dashboard } from '@/pages/Dashboard';
 import { Transactions } from '@/pages/Transactions';
 import { Insights } from '@/pages/Insights';
+import { Avaliacoes } from '@/pages/Avaliacoes';
+import { AvaliacaoDetalhe } from '@/pages/AvaliacaoDetalhe';
 import { Connect } from '@/pages/Connect';
 import { Settings } from '@/pages/Settings';
 import { SmartSheet } from '@/pages/SmartSheet';
@@ -31,6 +33,7 @@ const ROUTE_KEYS: Record<string, string> = {
   '/investments': 'nav.investments',
   '/watchlist': 'nav.watchlist',
   '/insights': 'nav.insights',
+  '/avaliacoes': 'nav.avaliacoes',
   '/connect': 'nav.connect',
   '/settings': 'nav.settings',
   '/planilha': 'nav.planilha_full',
@@ -108,7 +111,11 @@ function Shell() {
   };
 
   const titleKey = ROUTE_KEYS[location.pathname];
-  const title = titleKey ? t(titleKey) : 'Rastro Finance';
+  const title = titleKey
+    ? t(titleKey)
+    : location.pathname.startsWith('/avaliacoes/')
+      ? `${t('nav.avaliacoes', 'Avaliações')} · ${decodeURIComponent(location.pathname.replace('/avaliacoes/', ''))}`
+      : 'Rastro Finance';
 
   return (
     <div className="flex h-[100dvh] min-h-[100dvh] overflow-hidden bg-bg-primary">
@@ -130,6 +137,8 @@ function Shell() {
             <Route path="/radar" element={<Navigate to="/investments?tab=WATCHLIST" replace />} />
             <Route path="/cotacoes" element={<Navigate to="/investments?tab=WATCHLIST" replace />} />
             <Route path="/insights" element={<div className="overflow-y-auto h-full"><Insights /></div>} />
+            <Route path="/avaliacoes" element={<div className="overflow-y-auto h-full"><Avaliacoes /></div>} />
+            <Route path="/avaliacoes/:ticker" element={<div className="overflow-y-auto h-full"><AvaliacaoDetalhe /></div>} />
             <Route path="/connect" element={<div className="overflow-y-auto h-full"><Connect /></div>} />
             <Route path="/settings" element={<div className="overflow-y-auto h-full"><Settings /></div>} />
             <Route path="/configuracoes/conectar-santander" element={<div className="overflow-y-auto h-full"><ConectarSantander /></div>} />

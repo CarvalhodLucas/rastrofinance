@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   TrendingUp,
   Coins,
@@ -209,9 +209,60 @@ const renderCategoryBadge = (categoryKey: string, isDark: boolean) => {
 };
 
 export function Investments() {
+  const navigate = useNavigate();
   const { notify } = useToast();
   const { currency, setCurrency, fmt, rates } = useCurrency();
   const { openConnect, connecting: connectingPluggy } = usePluggyConnect();
+
+  const [evaluatedTickers, setEvaluatedTickers] = useState<Set<string>>(new Set());
+  const [evaluationsLoaded, setEvaluationsLoaded] = useState(false);
+
+  useEffect(() => {
+    api.getEvaluations()
+      .then((res) => {
+        setEvaluatedTickers(
+          new Set(
+            (res.evaluations ?? []).map((ev) => ev.ticker.trim().toUpperCase()),
+          ),
+        );
+      })
+      .catch(() => {})
+      .finally(() => setEvaluationsLoaded(true));
+  }, []);
+
+  const handleAssetEvaluationClick = async (
+    e: React.MouseEvent,
+    ticker: string | null | undefined,
+    label: string,
+  ) => {
+    e.stopPropagation();
+    const clean = (ticker || '').trim().toUpperCase();
+    if (!clean) {
+      notify(`Não há avaliação para ${label} no momento.`, 'info');
+      return;
+    }
+
+    if (evaluatedTickers.has(clean)) {
+      navigate(`/avaliacoes/${encodeURIComponent(clean)}`);
+      return;
+    }
+
+    if (evaluationsLoaded) {
+      notify(`Não há avaliação para ${clean} no momento.`, 'info');
+      return;
+    }
+
+    try {
+      const detail = await api.getEvaluation(clean);
+      if (detail?.current) {
+        navigate(`/avaliacoes/${encodeURIComponent(clean)}`);
+        return;
+      }
+    } catch {
+      // Sem avaliação encontrada
+    }
+    notify(`Não há avaliação para ${clean} no momento.`, 'info');
+  };
 
   // Tema Dark / Light
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -2470,16 +2521,30 @@ export function Investments() {
                                     {/* Ativo com Foto Real + Nome / Ticker + Banco/Corretora */}
                                     <td className="pl-4 sm:pl-5 pr-2 py-3">
                                       <div className="flex items-center gap-3">
-                                        <AssetLogo
-                                          ticker={inv.code_ticker}
-                                          name={inv.name}
-                                          institution={inv.institution}
-                                          assetType={inv.asset_type}
-                                          sizeClassName="h-7 w-7 sm:h-8 sm:w-8"
-                                        />
+                                        <button
+                                          type="button"
+                                          onClick={(e) => void handleAssetEvaluationClick(e, inv.code_ticker, displayName)}
+                                          title={`Ver avaliação de ${displayName}`}
+                                          className="shrink-0 cursor-pointer rounded-full transition-transform hover:scale-105 focus:outline-none"
+                                        >
+                                          <AssetLogo
+                                            ticker={inv.code_ticker}
+                                            name={inv.name}
+                                            institution={inv.institution}
+                                            assetType={inv.asset_type}
+                                            sizeClassName="h-7 w-7 sm:h-8 sm:w-8"
+                                          />
+                                        </button>
                                         <div className="min-w-0">
                                           <div className={`font-bold text-sm sm:text-[14.5px] truncate flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                                            <span className="truncate">{displayName}</span>
+                                            <button
+                                              type="button"
+                                              onClick={(e) => void handleAssetEvaluationClick(e, inv.code_ticker, displayName)}
+                                              title={`Ver avaliação de ${displayName}`}
+                                              className="truncate text-left hover:text-accent-gold transition-colors cursor-pointer focus:outline-none"
+                                            >
+                                              {displayName}
+                                            </button>
                                             {isCaixinha && (
                                               <>
                                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">

@@ -12,6 +12,8 @@ import type {
   WatchlistItem,
   WatchlistResponse,
   PriceAlert,
+  AssetEvaluation,
+  EvaluationDetail,
 } from '@/types/finance';
 
 const getApiBaseUrl = (): string => {
@@ -795,5 +797,12 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ messages, currentPage }),
     }),
+
+  // --- Avaliações de Ativos ---
+  getEvaluations: () =>
+    request<{ evaluations: AssetEvaluation[] }>('/api/evaluations'),
+
+  getEvaluation: (ticker: string) =>
+    request<EvaluationDetail>(`/api/evaluations/${encodeURIComponent(ticker)}`),
 };
 

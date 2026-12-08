@@ -17,6 +17,7 @@ import {
   ArrowRight,
   CreditCard,
   Coins,
+  Bitcoin,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
@@ -107,11 +108,42 @@ export function AddTransactionModal({ open, onClose, onCreated, accounts, autoTr
   const prevEditIdRef = useRef<string | null>(null);
 
   const [saving, setSaving] = useState(false);
-  const [savingAction, setSavingAction] = useState<'next' | 'close' | 'batch' | 'transfer' | 'credit_card' | null>(null);
+  const [savingAction, setSavingAction] = useState<'next' | 'close' | 'batch' | 'transfer' | 'credit_card' | 'crypto' | null>(null);
   const [scanningReceipt, setScanningReceipt] = useState(false);
 
-  // Abas de Modo: Individual/Sequencial vs Cartão de Crédito vs Proventos vs Transferência vs Em Lote
-  const [activeTab, setActiveTab] = useState<'SINGLE' | 'CREDIT_CARD' | 'DIVIDEND' | 'TRANSFER' | 'BATCH'>('SINGLE');
+  // Abas de Modo: Individual/Sequencial vs Cartão de Crédito vs Proventos vs Transferência vs Em Lote vs Cripto
+  const [activeTab, setActiveTab] = useState<'SINGLE' | 'CREDIT_CARD' | 'DIVIDEND' | 'TRANSFER' | 'BATCH' | 'CRYPTO'>('SINGLE');
+
+  // Estados do modo Adicionar Criptomoeda (Corretora Cripto)
+  const POPULAR_CRYPTOS = [
+    { ticker: 'BTC', name: 'Bitcoin' },
+    { ticker: 'ETH', name: 'Ethereum' },
+    { ticker: 'SOL', name: 'Solana' },
+    { ticker: 'USDT', name: 'Tether USD' },
+    { ticker: 'USDC', name: 'USD Coin' },
+    { ticker: 'XRP', name: 'Ripple' },
+    { ticker: 'BNB', name: 'BNB' },
+    { ticker: 'ADA', name: 'Cardano' },
+    { ticker: 'DOGE', name: 'Dogecoin' },
+    { ticker: 'LINK', name: 'Chainlink' },
+  ];
+  const isCryptoAccount = (acc?: ConnectedAccount | null) => {
+    if (!acc) return false;
+    const text = `${acc.account_type || ''} ${acc.account_name || ''} ${acc.institution_name || ''}`.toLowerCase();
+    return (
+      String(acc.account_type || '').toUpperCase() === 'CRYPTO' ||
+      /cripto|crypto|revolut x|binance|coinbase|kraken|bybit|okx|mercado bitcoin|bitso|kucoin|bitget/.test(text)
+    );
+  };
+  const [cryptoTicker, setCryptoTicker] = useState('');
+  const [cryptoName, setCryptoName] = useState('');
+  const [cryptoQuantity, setCryptoQuantity] = useState('');
+  const [cryptoUnitPrice, setCryptoUnitPrice] = useState('');
+  const [cryptoTotalUsd, setCryptoTotalUsd] = useState('');
+  const [cryptoDate, setCryptoDate] = useState(todayISO);
+  const [cryptoAccountId, setCryptoAccountId] = useState('');
+  const [cryptoDebitAccount, setCryptoDebitAccount] = useState(true);
+  const [cryptoLoadingQuote, setCryptoLoadingQuote] = useState(false);
 
   // Estados do modo Lançar Provento / Dividendo
   const [divTicker, setDivTicker] = useState('');
@@ -375,6 +407,103 @@ export function AddTransactionModal({ open, onClose, onCreated, accounts, autoTr
     return [cashFallback, ...activeAccounts];
   }, [accounts]);
 
+  const resetFormToDefaults = () => {
+    setSessionSavedCount(0);
+    setSessionTotalAmount(0);
+    setContinuousMode(false);
+    setIsExpense(true);
+    setDate(todayISO());
+    setAmount('');
+    setDescription('');
+    setShowDescSuggestions(false);
+    setHighlightedSuggestionIdx(-1);
+    setCategory('');
+    setTxType('DEBIT');
+    setIsRecurring(false);
+
+    // Prioriza a aba do banco ativa (preferredAccountId), depois a conta marcada como padrão pelo usuário
+    const hasPreferred = preferredAccountId && accountOptions.some((a) => a.id === preferredAccountId);
+    const savedDefault = getDefaultAccountId();
+    const hasSavedDefault = savedDefault && accountOptions.some((a) => a.id === savedDefault);
+    const cashAcc = accountOptions.find(
+      (a: ConnectedAccount) =>
+        a.institution_name.toLowerCase() === 'dinheiro' ||
+        a.account_name.toLowerCase().includes('dinheiro'),
+    );
+    const defAccId = hasPreferred
+      ? (preferredAccountId as string)
+      : hasSavedDefault
+        ? (savedDefault as string)
+        : cashAcc
+          ? cashAcc.id
+          : (accountOptions[0]?.id ?? '');
+
+    setAccountId(defAccId);
+    setDefaultAccountIdState(savedDefault);
+
+    const srcAcc = accountOptions.find((a) => a.id === defAccId);
+    if (hasPreferred && srcAcc?.currency) {
+      setSelectedCurrency((srcAcc.currency.toUpperCase() as Currency) || currency);
+    } else {
+      setSelectedCurrency(currency);
+    }
+    setExchangeRate(1);
+
+    setCcDescription('Fatura Cartão de Crédito');
+    setCcTotalAmount('');
+    setCcManualTotal(false);
+    setCcSubItems([
+      createEmptySubItem(todayISO()),
+      createEmptySubItem(todayISO()),
+      createEmptySubItem(todayISO()),
+    ]);
+
+    const otherAcc = accountOptions.find((a) => a.id !== defAccId);
+    const srcCurr = (srcAcc?.currency || currency || 'BRL').toUpperCase();
+    const destCurr = (otherAcc?.currency || srcCurr).toUpperCase();
+
+    setTransferSourceAccountId(defAccId);
+    setTransferDestAccountId(otherAcc?.id || '');
+    setTransferSourceCurrency(srcCurr);
+    setTransferDestCurrency(destCurr);
+    setTransferAmount('');
+    setTransferDestAmount('');
+    setDestAmountManuallyEdited(false);
+    setTransferDate(todayISO());
+    setTransferDescription('');
+
+    setDivTicker('');
+    setDivAmount('');
+    setDivDate(todayISO());
+    setDivType('DIVIDEND');
+    setDivNotes('');
+    setDivDepositAccount(true);
+    setShowDivSuggestions(false);
+
+    setCryptoTicker('');
+    setCryptoName('');
+    setCryptoQuantity('');
+    setCryptoUnitPrice('');
+    setCryptoTotalUsd('');
+    setCryptoDate(todayISO());
+    setCryptoAccountId(defAccId);
+    setCryptoDebitAccount(isCryptoAccount(srcAcc));
+
+    setBatchDefaultsOpen(false);
+    setBatchItems([
+      createEmptyBatchItem(defAccId),
+      createEmptyBatchItem(defAccId),
+      createEmptyBatchItem(defAccId),
+    ]);
+    setScanningReceipt(false);
+
+    if (!autoTriggerScan && hasPreferred && isCryptoAccount(srcAcc)) {
+      setActiveTab('CRYPTO');
+    } else {
+      setActiveTab('SINGLE');
+    }
+  };
+
   useEffect(() => {
     if (!open) {
       prevOpenRef.current = false;
@@ -530,67 +659,7 @@ export function AddTransactionModal({ open, onClose, onCreated, accounts, autoTr
         setActiveTab('SINGLE');
       }
     } else {
-      setSelectedCurrency(currency);
-      setIsRecurring(false);
-      // Prioriza a aba do banco ativa (preferredAccountId), depois a conta marcada como padrão pelo usuário
-      const hasPreferred = preferredAccountId && accountOptions.some((a) => a.id === preferredAccountId);
-      const savedDefault = getDefaultAccountId();
-      const hasSavedDefault = savedDefault && accountOptions.some((a) => a.id === savedDefault);
-      const cashAcc = accountOptions.find(
-        (a: ConnectedAccount) =>
-          a.institution_name.toLowerCase() === 'dinheiro' ||
-          a.account_name.toLowerCase().includes('dinheiro'),
-      );
-      const defAccId = hasPreferred
-        ? (preferredAccountId as string)
-        : hasSavedDefault
-          ? (savedDefault as string)
-          : cashAcc
-            ? cashAcc.id
-            : (accountOptions[0]?.id ?? '');
-
-      setAccountId(defAccId);
-      setDefaultAccountIdState(savedDefault);
-
-      setCcDescription('Fatura Cartão de Crédito');
-      setCcTotalAmount('');
-      setCcManualTotal(false);
-      setCcSubItems([
-        createEmptySubItem(todayISO()),
-        createEmptySubItem(todayISO()),
-        createEmptySubItem(todayISO()),
-      ]);
-
-      const srcAcc = accountOptions.find((a) => a.id === defAccId);
-      if (hasPreferred && srcAcc?.currency) {
-        setSelectedCurrency((srcAcc.currency.toUpperCase() as Currency) || currency);
-      }
-      const otherAcc = accountOptions.find((a) => a.id !== defAccId);
-      const srcCurr = (srcAcc?.currency || currency || 'BRL').toUpperCase();
-      const destCurr = (otherAcc?.currency || srcCurr).toUpperCase();
-
-      setTransferSourceAccountId(defAccId);
-      setTransferDestAccountId(otherAcc?.id || '');
-      setTransferSourceCurrency(srcCurr);
-      setTransferDestCurrency(destCurr);
-      setTransferAmount('');
-      setTransferDestAmount('');
-      setDestAmountManuallyEdited(false);
-      setTransferDate(todayISO());
-      setTransferDescription('');
-      setDivTicker('');
-      setDivAmount('');
-      setDivDate(todayISO());
-      setDivType('DIVIDEND');
-      setDivNotes('');
-      setDivDepositAccount(true);
-
-      setBatchItems((prev) =>
-        prev.map((item) => ({
-          ...item,
-          accountId: item.accountId || defAccId,
-        })),
-      );
+      resetFormToDefaults();
 
       if (autoTriggerScan) {
         setTimeout(() => fileInputRef.current?.click(), 150);
@@ -636,77 +705,8 @@ export function AddTransactionModal({ open, onClose, onCreated, accounts, autoTr
 
   if (!open) return null;
 
-  const reset = () => {
-    setSessionSavedCount(0);
-    setSessionTotalAmount(0);
-    setActiveTab('SINGLE');
-    if (transactionToEdit) {
-      setIsExpense(transactionToEdit.amount < 0);
-      setDate(transactionToEdit.date);
-      setAmount(Math.abs(transactionToEdit.original_amount ?? transactionToEdit.amount).toString());
-      setDescription(transactionToEdit.description);
-      setCategory(transactionToEdit.category ?? '');
-      setTxType(transactionToEdit.transaction_type);
-      setAccountId(transactionToEdit.account_id ?? '');
-      setSelectedCurrency((transactionToEdit.original_currency as Currency) ?? currency);
-      setExchangeRate(transactionToEdit.exchange_rate ?? 1);
-      if (isTransferTransaction(transactionToEdit)) {
-        setActiveTab('TRANSFER');
-      } else if (isCreditCardTransaction(transactionToEdit)) {
-        setActiveTab('CREDIT_CARD');
-      }
-    } else {
-      setIsExpense(true);
-      setDate(todayISO());
-      setAmount('');
-      setDescription('');
-      setCategory('');
-      setTxType('DEBIT');
-      const savedDefault = getDefaultAccountId();
-      const hasSavedDefault = savedDefault && accountOptions.some((a) => a.id === savedDefault);
-      const cashAcc = accountOptions.find(
-        (a: ConnectedAccount) =>
-          a.institution_name.toLowerCase() === 'dinheiro' ||
-          a.account_name.toLowerCase().includes('dinheiro'),
-      );
-      const defAccId = hasSavedDefault
-        ? (savedDefault as string)
-        : cashAcc
-          ? cashAcc.id
-          : (accountOptions[0]?.id ?? '');
-
-      setAccountId(defAccId);
-      setDefaultAccountIdState(savedDefault);
-      setSelectedCurrency(currency);
-      setExchangeRate(1);
-      setTransferAmount('');
-      setTransferDestAmount('');
-      setDestAmountManuallyEdited(false);
-      setDivTicker('');
-      setDivAmount('');
-      setDivDate(todayISO());
-      setDivType('DIVIDEND');
-      setDivNotes('');
-      setDivDepositAccount(true);
-      setCcDescription('Fatura Cartão de Crédito');
-      setCcTotalAmount('');
-      setCcManualTotal(false);
-      setCcSubItems([
-        createEmptySubItem(todayISO()),
-        createEmptySubItem(todayISO()),
-        createEmptySubItem(todayISO()),
-      ]);
-      setBatchItems([
-        createEmptyBatchItem(defAccId),
-        createEmptyBatchItem(defAccId),
-        createEmptyBatchItem(defAccId),
-      ]);
-    }
-    setScanningReceipt(false);
-  };
-
   const handleClose = () => {
-    reset();
+    resetFormToDefaults();
     onClose();
   };
 
@@ -1281,6 +1281,110 @@ export function AddTransactionModal({ open, onClose, onCreated, accounts, autoTr
     }
   };
 
+  // Funções do Modo Criptomoeda (Corretora Cripto)
+  const handleSelectCryptoTicker = async (rawTicker: string, knownName?: string) => {
+    const clean = rawTicker.toUpperCase().replace(/[^A-Z0-9.-]/g, '');
+    setCryptoTicker(clean);
+
+    const popular = POPULAR_CRYPTOS.find((c) => c.ticker === clean);
+    const assetMatch = rastroAssets.find((a) => a.ticker.toUpperCase() === clean);
+    if (knownName) {
+      setCryptoName(knownName);
+    } else if (popular) {
+      setCryptoName(popular.name);
+    } else if (assetMatch) {
+      setCryptoName(assetMatch.name);
+    }
+
+    if (!clean || clean.length < 2) return;
+    setCryptoLoadingQuote(true);
+    try {
+      const q = await api.getQuote(clean, 'compact');
+      const livePrice = Number(q?.regularMarketPrice || q?.price || 0);
+      if (livePrice > 0) {
+        setCryptoUnitPrice(livePrice.toFixed(livePrice < 1 ? 6 : 2));
+        const total = parseFloat(cryptoTotalUsd.replace(',', '.'));
+        const qty = parseFloat(cryptoQuantity.replace(',', '.'));
+        if (!isNaN(total) && total > 0) {
+          setCryptoQuantity((total / livePrice).toFixed(8));
+        } else if (!isNaN(qty) && qty > 0) {
+          setCryptoTotalUsd((qty * livePrice).toFixed(2));
+        }
+      }
+    } catch {
+      // Silencioso: usuário pode digitar o preço manualmente
+    } finally {
+      setCryptoLoadingQuote(false);
+    }
+  };
+
+  const handleSubmitCrypto = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanTicker = cryptoTicker.trim().toUpperCase();
+    const qty = parseFloat(cryptoQuantity.replace(',', '.'));
+    const unitP = parseFloat(cryptoUnitPrice.replace(',', '.'));
+    const totalUsd = parseFloat(cryptoTotalUsd.replace(',', '.'));
+
+    if (!cleanTicker) {
+      notify('Informe o ticker da criptomoeda (ex: BTC, ETH, SOL).', 'error');
+      return;
+    }
+    const finalQty = !isNaN(qty) && qty > 0 ? qty : (!isNaN(totalUsd) && totalUsd > 0 && !isNaN(unitP) && unitP > 0 ? totalUsd / unitP : 0);
+    const finalUnitP = !isNaN(unitP) && unitP > 0 ? unitP : (!isNaN(totalUsd) && totalUsd > 0 && finalQty > 0 ? totalUsd / finalQty : 0);
+    const finalTotalUsd = !isNaN(totalUsd) && totalUsd > 0 ? totalUsd : finalQty * finalUnitP;
+
+    if (finalQty <= 0 || finalUnitP <= 0) {
+      notify('Informe a quantidade e a cotação (ou o valor total pago).', 'error');
+      return;
+    }
+
+    const selectedAcc = accountOptions.find((a) => a.id === cryptoAccountId);
+    const institutionName = selectedAcc?.institution_name || 'Revolut X';
+
+    setSaving(true);
+    setSavingAction('crypto');
+    try {
+      await api.createInvestment({
+        name: cryptoName.trim() || cleanTicker,
+        code_ticker: cleanTicker,
+        asset_type: 'CRYPTO',
+        institution: institutionName,
+        quantity: Number(finalQty.toFixed(8)),
+        average_price: Number(finalUnitP.toFixed(6)),
+        current_price: Number(finalUnitP.toFixed(6)),
+        currency: 'USD',
+        date: cryptoDate || todayISO(),
+      });
+
+      if (cryptoDebitAccount && cryptoAccountId && finalTotalUsd > 0) {
+        const usdToBrlRate = selectedCurrency === 'USD' ? exchangeRate : 5.5;
+        const baseBrlAmount = finalTotalUsd * usdToBrlRate;
+        await api.createTransaction({
+          date: cryptoDate || todayISO(),
+          amount: -Math.abs(baseBrlAmount),
+          description: `Compra ${Number(finalQty.toFixed(6))} ${cleanTicker} (${institutionName})`,
+          category: 'Investimentos',
+          transaction_type: 'DEBIT',
+          account_id: cryptoAccountId,
+          original_currency: 'USD',
+          original_amount: -Math.abs(finalTotalUsd),
+          exchange_rate: usdToBrlRate,
+        });
+      }
+
+      notify(`✓ ${Number(finalQty.toFixed(6))} ${cleanTicker} adicionado em ${institutionName}!`, 'success');
+      onCreated();
+      window.dispatchEvent(new Event('transactions:changed'));
+      window.dispatchEvent(new Event('investments-updated'));
+      handleClose();
+    } catch (err: any) {
+      notify(err?.message || 'Falha ao adicionar criptomoeda.', 'error');
+    } finally {
+      setSaving(false);
+      setSavingAction(null);
+    }
+  };
+
   // Funções do Modo Em Lote (Batch)
   const addBatchRow = () => {
     setBatchItems((prev) => [...prev, createEmptyBatchItem(accountId, date)]);
@@ -1475,10 +1579,26 @@ export function AddTransactionModal({ open, onClose, onCreated, accounts, autoTr
               <span>Em Lote</span>
             </button>
           )}
+
+          {!transactionToEdit && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('CRYPTO')}
+              className={cn(
+                'flex-1 min-w-[85px] flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer',
+                activeTab === 'CRYPTO'
+                  ? 'bg-bg-card text-amber-400 shadow-sm border border-amber-500/40'
+                  : 'text-text-muted hover:text-text-primary hover:bg-bg-card/50',
+              )}
+            >
+              <Bitcoin className="h-3.5 w-3.5 text-amber-500" />
+              <span>Cripto</span>
+            </button>
+          )}
         </div>
 
         {/* Banner IA Escanear Foto/Comprovante - acessível para Lançamento Rápido, Cartão de Crédito e Em Lote */}
-        {(!transactionToEdit || activeTab === 'CREDIT_CARD') && activeTab !== 'TRANSFER' && activeTab !== 'DIVIDEND' && (
+        {(!transactionToEdit || activeTab === 'CREDIT_CARD') && activeTab !== 'TRANSFER' && activeTab !== 'DIVIDEND' && activeTab !== 'CRYPTO' && (
           <div className="border-b border-border/60 bg-accent-gold/5 px-4 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <Sparkles className="h-4 w-4 text-accent-gold shrink-0 animate-pulse" />
@@ -1550,6 +1670,28 @@ export function AddTransactionModal({ open, onClose, onCreated, accounts, autoTr
             )}
 
             <form onSubmit={(e) => void handleSubmit(e, continuousMode)} className="space-y-4 p-5">
+              {/* Atalho rápido quando uma corretora cripto está selecionada */}
+              {!transactionToEdit && isCryptoAccount(accountOptions.find((a) => a.id === accountId)) && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs">
+                  <div className="flex items-center gap-2 text-amber-300 min-w-0">
+                    <Bitcoin className="h-4 w-4 text-amber-400 shrink-0" />
+                    <span className="truncate font-medium">
+                      Corretora cripto selecionada. Quer adicionar uma moeda?
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCryptoAccountId(accountId);
+                      setCryptoDebitAccount(true);
+                      setActiveTab('CRYPTO');
+                    }}
+                    className="shrink-0 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 px-2.5 py-1 text-[11px] font-bold text-amber-300 transition-colors cursor-pointer"
+                  >
+                    + Adicionar Cripto
+                  </button>
+                </div>
+              )}
               {/* Tipo: Despesa / Receita */}
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -3273,6 +3415,237 @@ export function AddTransactionModal({ open, onClose, onCreated, accounts, autoTr
               </div>
             </div>
           </div>
+        )}
+
+        {activeTab === 'CRYPTO' && !transactionToEdit && (
+          <form onSubmit={handleSubmitCrypto} className="flex-1 flex flex-col min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-amber-300">
+              <Bitcoin className="h-4 w-4 text-amber-400 shrink-0" />
+              <span>
+                Adicione uma criptomoeda diretamente na sua corretora e carteira de investimentos.
+              </span>
+            </div>
+
+            {/* Escolha rápida de criptos populares */}
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                Criptomoedas Populares
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {POPULAR_CRYPTOS.map((c) => (
+                  <button
+                    key={c.ticker}
+                    type="button"
+                    onClick={() => void handleSelectCryptoTicker(c.ticker, c.name)}
+                    className={cn(
+                      'px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer',
+                      cryptoTicker.toUpperCase() === c.ticker
+                        ? 'bg-amber-500/20 border-amber-500 text-amber-300'
+                        : 'bg-bg-elevated/60 border-border/80 text-text-secondary hover:border-amber-500/40 hover:text-text-primary',
+                    )}
+                  >
+                    {c.ticker}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Ticker + Nome */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                  Ticker da Moeda *
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    required
+                    value={cryptoTicker}
+                    onChange={(e) => setCryptoTicker(e.target.value.toUpperCase())}
+                    onBlur={() => {
+                      if (cryptoTicker.trim().length >= 2) {
+                        void handleSelectCryptoTicker(cryptoTicker);
+                      }
+                    }}
+                    placeholder="Ex: BTC, ETH, SOL"
+                    className="input font-mono font-bold uppercase"
+                  />
+                  {cryptoLoadingQuote && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                  Nome da Cripto
+                </label>
+                <input
+                  type="text"
+                  value={cryptoName}
+                  onChange={(e) => setCryptoName(e.target.value)}
+                  placeholder="Ex: Bitcoin, Solana"
+                  className="input"
+                />
+              </div>
+            </div>
+
+            {/* Valor Total (USD) + Cotação (USD) + Quantidade */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                  Valor Pago (USD)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={cryptoTotalUsd}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCryptoTotalUsd(val);
+                    const total = parseFloat(val);
+                    const unitP = parseFloat(cryptoUnitPrice);
+                    if (!isNaN(total) && total > 0 && !isNaN(unitP) && unitP > 0) {
+                      setCryptoQuantity((total / unitP).toFixed(8));
+                    }
+                  }}
+                  placeholder="Ex: 100.00"
+                  className="input font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                  Cotação (USD) *
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  required
+                  value={cryptoUnitPrice}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCryptoUnitPrice(val);
+                    const unitP = parseFloat(val);
+                    const total = parseFloat(cryptoTotalUsd);
+                    const qty = parseFloat(cryptoQuantity);
+                    if (!isNaN(unitP) && unitP > 0) {
+                      if (!isNaN(total) && total > 0) {
+                        setCryptoQuantity((total / unitP).toFixed(8));
+                      } else if (!isNaN(qty) && qty > 0) {
+                        setCryptoTotalUsd((qty * unitP).toFixed(2));
+                      }
+                    }
+                  }}
+                  placeholder="0.00"
+                  className="input font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                  Quantidade *
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0"
+                  required
+                  value={cryptoQuantity}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCryptoQuantity(val);
+                    const qty = parseFloat(val);
+                    const unitP = parseFloat(cryptoUnitPrice);
+                    if (!isNaN(qty) && qty > 0 && !isNaN(unitP) && unitP > 0) {
+                      setCryptoTotalUsd((qty * unitP).toFixed(2));
+                    }
+                  }}
+                  placeholder="0.000000"
+                  className="input font-mono font-bold"
+                />
+              </div>
+            </div>
+
+            {/* Corretora / Conta + Data */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                  Corretora / Conta
+                </label>
+                <select
+                  value={cryptoAccountId}
+                  onChange={(e) => setCryptoAccountId(e.target.value)}
+                  className="input cursor-pointer"
+                >
+                  {accountOptions.map((a: ConnectedAccount) => (
+                    <option key={a.id} value={a.id}>
+                      {a.institution_name === 'Dinheiro'
+                        ? '💵 Dinheiro (Espécie)'
+                        : `${a.institution_name} — ${a.account_name}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-text-secondary">
+                  Data da Compra
+                </label>
+                <input
+                  type="date"
+                  value={cryptoDate}
+                  onChange={(e) => setCryptoDate(e.target.value)}
+                  className="input cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {/* Descontar do saldo em caixa da corretora */}
+            <label className="flex items-start gap-2.5 rounded-xl border border-border/80 bg-bg-elevated/40 p-3 text-xs cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={cryptoDebitAccount}
+                onChange={(e) => setCryptoDebitAccount(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-border text-amber-500 focus:ring-amber-500 cursor-pointer"
+              />
+              <div>
+                <span className="font-semibold text-text-primary block">
+                  Descontar o valor pago do saldo da corretora
+                </span>
+                <span className="text-[11px] text-text-muted">
+                  Lança uma saída em USD na conta selecionada para manter o saldo da corretora atualizado.
+                </span>
+              </div>
+            </label>
+
+            {/* Botões */}
+            <div className="flex gap-2 pt-2 border-t border-border/60 mt-auto">
+              <Button
+                type="button"
+                variant="ghost"
+                className="flex-1 text-xs cursor-pointer"
+                onClick={handleClose}
+                disabled={saving}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                className="flex-1 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 cursor-pointer"
+                disabled={saving || !cryptoTicker.trim()}
+              >
+                {saving && savingAction === 'crypto' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                ) : (
+                  <Bitcoin className="h-3.5 w-3.5 mr-1.5" />
+                )}
+                <span>Adicionar Criptomoeda</span>
+              </Button>
+            </div>
+          </form>
         )}
       </div>
 

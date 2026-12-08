@@ -11,6 +11,7 @@ import { investmentsRouter } from './routes/investments.js';
 import { portfolioImportRouter } from './routes/portfolioImport.js';
 import { enableBankingRouter } from './routes/enableBanking.js';
 import { supportRouter } from './routes/support.js';
+import { evaluationsRouter } from './routes/evaluations.js';
 import { startScheduler } from './jobs/scheduler.js';
 
 import { authRouter } from './routes/auth.js';
@@ -43,6 +44,7 @@ app.use('/api/smartsheet', requireAuth, smartsheetRouter);
 app.use('/api/investments', requireAuth, investmentsRouter);
 app.use('/api/portfolio/import', requireAuth, portfolioImportRouter);
 app.use('/api/support', requireAuth, supportRouter);
+app.use('/api/evaluations', requireAuth, evaluationsRouter);
 
 // 404
 app.use((_req, res) => {
